@@ -1,0 +1,60 @@
+```{r}
+# Loading Required Packages
+suppressPackageStartupMessages({
+  library(BayesSpace)
+  library(ComplexHeatmap)
+  library(ggspavis)
+  library(scater)
+  library(scran)
+  library(scrapper)
+  library(SpatialExperiment)
+})
+
+# Set Working Directory if needed
+#wd <- getwd()
+#setwd(file.path(wd, "project"))
+
+# Set global seed 
+seed <- 42
+set.seed(seed)
+```
+
+```{r Data Exploration}
+# Loading The Data
+load(file = "data/Breast_ST3.RData")
+
+# General information about the data object
+speBreast 
+
+# Plotting the spots
+plotCoords(speBreast, point_size = 5)
+plotCoords(speBreast, point_size = 5 , annotate = "annotation")
+```
+
+```{r Quality Control}
+# Keep the spots that are in tissue 
+spe <- speBreast[, speBreast$in_tissue == TRUE]
+
+# List of Gene Names (Symbols)
+genes <- rowData(spe)$symbol
+
+# Check How many mitochondrial genes in the data
+mito <- grepl("(^MT-)|(^mt-)", genes)
+table(mito)
+
+# Run Quality Check statistics
+spe <- quickRnaQc.se(spe, subsets = list())
+
+# QC Plots
+par(mfrow=c(1, 2))
+hist(spe$sum, breaks = 40, xlab="sum", main="UMIs per spot")
+hist(spe$detected, breaks = 40, xlab="detected", main="Genes per spot")
+par(mfrow=c(1, 1))
+
+```
+
+
+```{r}
+
+```
+
