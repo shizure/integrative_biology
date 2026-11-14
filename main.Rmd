@@ -27,7 +27,6 @@ load(file = "data/Breast_ST3.RData")
 speBreast 
 
 # Plotting the spots
-plotCoords(speBreast, point_size = 5)
 plotCoords(speBreast, point_size = 5 , annotate = "annotation")
 ```
 
@@ -51,10 +50,56 @@ hist(spe$sum, breaks = 40, xlab="sum", main="UMIs per spot")
 hist(spe$detected, breaks = 40, xlab="detected", main="Genes per spot")
 par(mfrow=c(1, 1))
 
+
+p1 <- plotObsQC(spe,
+                plot_type = "violin",
+                x_metric = "sum") + ggtitle("# of Total Unique UMI")
+
+p2 <- plotObsQC(spe,
+                plot_type = "violin",
+                x_metric = "detected") + ggtitle("# of Total Genes Detected")
+
+p1 + p2
+
+
+p1 <- ggplot(colData(spe), aes(annotation, sum)) +
+  geom_violin(aes(fill = annotation)) +
+  geom_hline(yintercept = 1000) +
+  ggtitle("# of Unique UMI per Cell Type (threshold=1000)") +
+  theme(legend.position = "None")
+
+p2 <- ggplot(colData(spe), aes(annotation, detected)) +
+  geom_violin(aes(fill = annotation)) +
+  geom_hline(yintercept = 500) +
+  ggtitle("# of Genes Detected per Cell Type (threshold=500)")
+
+p1 + p2
+
+
+
+colData(spe)$qc_sum       <- colData(spe)$sum < 1000
+colData(spe)$qc_detected  <- colData(spe)$detected < 500
+colData(spe)$remove       <- colData(spe)$qc_sum | colData(spe)$qc_detected
+
+plotObsQC(spe,
+          plot_type = "spot",
+          annotate = "remove",
+          point_size = 5) +
+  ggtitle("sum < 1000 & detected < 500")
+
+spe_filtered <- spe[, !spe$remove]
+
+
+p1 <- plotCoords(spe, point_size = 3 , annotate = "annotation") +
+  theme(legend.position = "None") + ggtitle("Before Filtering")
+p2 <- plotCoords(spe_filtered, point_size = 3 , annotate = "annotation") +
+  ggtitle("After Filtering")
+
+p1 + p2
 ```
 
 
-```{r}
+```{r Normalization}
 
 ```
 
