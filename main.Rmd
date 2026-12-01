@@ -1,3 +1,47 @@
+---
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r include = FALSE}
+knitr::opts_chunk$set(out.width = "100%", fig.align = "center")
+```
+
+# Introduction
+
+We hypothesise that the tumour compartment of this breast cancer section is transcriptionally heterogeneous at the level of spatial sub-regions: BayesSpace domains resolve tumour regions in distinct cell states (e.g. proliferative versus luminal-secretory) beyond the broad pathologist annotation, and these states are associated with differences in their local microenvironment (stromal, plasma-cell-rich or vascular neighbours).
+
+# Methods
+
+### Data
+
+We analysed the publicly available Visium FFPE Human Breast Cancer dataset released by 10x Genomics under a CC BY 4.0 licence. The tissue (block 738811QB, section 1) was obtained from BioIVT Asterand Human Tissue Specimens and comes from a 73-year-old female donor with a grade II breast tumour, annotated by a pathologist (Agoko NV, Belgium) as ductal carcinoma in situ (DCIS) and invasive carcinoma. A 5 µm section of the formalin-fixed, paraffin-embedded (FFPE) tissue was placed on a Visium slide, stained with haematoxylin and eosin (H&E) and imaged, and libraries were prepared according to the Visium Spatial Gene Expression for FFPE protocol and sequenced on an Illumina NovaSeq instrument at a depth of 32,524 reads per spot. The complete dataset contains 2,518 spots under tissue, with a median of 5,244 detected genes per spot. The pathologist annotations were produced at an overview level, so they describe broad tissue regions and do not label every spot individually. For this reason, we treat them as a coarse reference for interpreting our results, not as an exact ground truth.
+
+Due to constraints on group size, the full dataset was divided into nine subsets, and each group analysed one of them. Our subset (breast 3) was provided as a SpatialExperiment object containing 17,943 genes (Ensembl identifiers with gene symbols) and 397 spots. Each spot has its array and pixel coordinates, an associated H&E image and a pathologist-derived region annotation. As the subset covers only part of one tissue section from a single patient, the analysis describes the spatial organisation of this region and cannot be generalised to breast cancer as a whole.
+
+### Quality Control
+
+Per spot quality metrics (total UMI counts and number of detected genes) were computed with quickRnaQc.se, and spots below 1,000 UMIs or 500 detected genes were removed. We deliberately chose permissive thresholds. In spatial data, low library size is not only a technical artefact: it can reflect real differences in cellularity and transcriptional activity between tissue regions, so strict global cutoffs risk removing entire regions instead of low quality spots. No mitochondrial genes were present in the feature set, so a mitochondrial fraction filter could not be applied and filtering relied on library size and gene detection alone.
+
+### Normalisation and Future Selection
+
+Spot specific size factors were computed from library size with computeLibraryFactors and scaled to a mean of one across spots. Counts were then divided by these factors and log2-transformed with a pseudo-count of 1 using logNormCounts, producing the logcounts assay used for downstream analysis. A single tissue section was analysed, so no batch blocking was applied.
+
+Highly variable genes (HVGs) were identified with modelGeneVar, which fits a trend describing the expected variance of a gene given its mean log-expression and decomposes each gene's total variance into a technical component (the trend) and a biological component (the excess over the trend). The 2,000 genes with the largest biological component were selected with getTopHVGs. This number was not tuned for the dataset. Ranking by the excess over the trend prevents highly expressed genes from being favoured simply because of their mean expression.
+
+### Dimentionality Reduction
+
+Principal component analysis (PCA) was performed on the log-normalised expression of the 2,000 HVGs with runPCA, retaining the default 50 components. A two dimensional UMAP embedding was computed from the PCs with runUMAP for visualisation only. UMAP coordinates were not used for clustering.
+
+### BayesSpace Clustering
+Spots were clustered with BayesSpace, a Bayesian model that clusters spots on their principal components while encouraging neighbouring spots on the Visium lattice to share cluster labels through a spatial prior, so that the resulting clusters are spatially coherent. The PCs computed above were passed to BayesSpace (spatialPreprocess with skip.PCA = TRUE), and the first 5 were used (d = 5) to cluster the spots into q = 10 clusters, with 50,000 MCMC iterations and a burn-in of 1,000. All other parameters were left at their defaults.
+
+The number of clusters was set to q = 10 after a visual comparison of clusterings with the pathologist annotation, as this value resolved the tumour regions best. The choice is therefore not data-driven and depends partly on the annotation, so the number of tumour subclusters should be regarded as exploratory.
+
+### Marker Genes
+Marker genes were scored with scoreMarkers.se on the log-normalised expression. Each cluster was compared with every other cluster, and the pairwise effect sizes (Cohen's d, AUC, log-fold change and difference in detection rate) were summarised for every gene. Genes were ranked by mean Cohen's d, and the five highest ranked genes of each cluster are reported. To compare the tumour associated clusters directly, defined as the four clusters containing most of the tumour annotated spots (clusters 1, 3, 5 and 9), the data were restricted to the spots of these four clusters and the scoring was repeated with only these four groups, so that each cluster was compared with the other three tumour clusters. For these, the eight highest ranked genes are reported. Because the clusters were derived from the same expression data and are spatially smoothed, no p-values were computed or used for inference, and the results are descriptive.
+
 ```{r}
 # Loading Required Packages
 suppressPackageStartupMessages({
@@ -22,6 +66,10 @@ seed <- 42
 set.seed(seed)
 ```
 
+# Results and Discussion
+
+### Dataset Overview
+
 ```{r Data Exploration}
 # Loading The Data
 load(file = "data/Breast_ST3.RData")
@@ -30,9 +78,17 @@ load(file = "data/Breast_ST3.RData")
 speBreast 
 
 # Plotting the spots
-plotCoords(speBreast, point_size = 5 , annotate = "annotation")
+p1 <- plotVisium(speBreast, point_size = 3, annotate = "annotation", zoom = TRUE) +
+  theme(legend.position = "none") +
+  ggtitle("Spots on Tissue Image")
+p2 <- plotCoords(speBreast, point_size = 3 , annotate = "annotation") +
+  ggtitle("Spots Spatial Coordinate")
+p1 + p2
 ```
 
+All 397 spots of the subset lay under tissue and carried a pathologist annotation. Stroma was the most frequent annotation (144 spots, 36%), followed by tumour (109, 27%), CAF (93, 23%), necrosis (27, 7%) and blood vessel (24, 6%). The annotated regions were spatially coherent: tumour spots were located largely on the left side of the section, necrotic spots formed a ring around a gap without spots near the centre left, and blood vessel spots formed a strip along the right edge.
+
+### Quality Control
 
 ```{r Quality Control}
 # Keep the spots that are in tissue 
@@ -62,25 +118,23 @@ p1 <- plotObsQC(spe,
 p2 <- plotObsQC(spe,
                 plot_type = "violin",
                 x_metric = "detected") + ggtitle("# of Total Genes Detected")
-
 p1 + p2
 
 
 p1 <- ggplot(colData(spe), aes(annotation, sum)) +
   geom_violin(aes(fill = annotation)) +
   geom_hline(yintercept = 1000, linetype = "dashed") +
-  ggtitle("# of UMI per Cell Type (threshold=1000)") +
+  ggtitle("# of UMI per Annotated\nRegion (threshold=1000)") +
   theme(legend.position = "None")
 
 p2 <- ggplot(colData(spe), aes(annotation, detected)) +
   geom_violin(aes(fill = annotation)) +
   geom_hline(yintercept = 500, linetype = "dashed") +
-  ggtitle("# of Genes Detected per Cell Type (threshold=500)")
-
+  ggtitle("# of Genes Detected per\nCell Type (threshold=500)")
 p1 + p2
 
 
-
+# Detecting low quality spots
 colData(spe)$qc_sum       <- colData(spe)$sum < 1000
 colData(spe)$qc_detected  <- colData(spe)$detected < 500
 colData(spe)$remove       <- colData(spe)$qc_sum | colData(spe)$qc_detected
@@ -91,92 +145,188 @@ plotObsQC(spe,
           point_size = 5) +
   ggtitle("sum < 1000 & detected < 500")
 
-spe_filtered <- spe[, !spe$remove]
 
+# Filter out low quality spots
+spe_filtered <- spe[, !spe$remove]
 
 p1 <- plotCoords(spe, point_size = 3 , annotate = "annotation") +
   theme(legend.position = "None") + ggtitle("Before Filtering")
 p2 <- plotCoords(spe_filtered, point_size = 3 , annotate = "annotation") +
   ggtitle("After Filtering")
-
 p1 + p2
 ```
 
+Across the 397 spots, UMI counts were right skewed, with most spots between roughly 2,000 and 20,000 UMIs and a tail reaching about 36,000, while the number of detected genes ranged from roughly 600 to 7,700 and showed a bimodal distribution with modes near 4,000 and 6,000 genes. Counts differed strongly between annotated regions: tumour spots had the highest UMI counts and gene detection, CAF and stroma were intermediate, and blood vessel and necrosis spots had the lowest values, with necrotic spots reaching down towards the UMI threshold. The bimodal gene distribution is consistent with this split between tumour and non-tumour compartments, although we did not test this directly. The higher counts in tumour spots plausibly reflect higher cellular density and transcriptional activity, but spot cellularity was not measured, so we treat this as an interpretation and not as a result. Only two of the 397 spots fell below the thresholds and were removed, leaving 395 spots for downstream analysis. This confirms that the tissue was of good quality overall, and it means the remaining analysis is not sensitive to the exact threshold choice. Because library size varies systematically between regions, differences in total counts may influence the later clustering, which is why library size normalisation is applied next.
+
+### Normalisation and Future Selection
 
 ```{r Normalization}
-spe_filtered <- normalizeRnaCounts.se(spe_filtered)
+spe_filtered <- computeLibraryFactors(spe_filtered)
 hist(sizeFactors(spe_filtered), breaks = 30, main = "Histogram of size factors")
+spe_filtered <- logNormCounts(spe_filtered)
 ```
-```{r Highly Variable Genes}
-spe_filtered <- chooseRnaHvgs.se(spe_filtered,
-                                 top = 2000)
+```{r Highly Variable Genes, warning=FALSE}
+# Fit the model for detecting highly variable genes
+dec <- modelGeneVar(spe_filtered)
 
-hvg_id    <- rownames(spe_filtered)[rowData(spe_filtered)$hvg]
-hvg_names <- rowData(spe_filtered)$symbol[rowData(spe_filtered)$hvg]
+# Select HVG both IDs and Symbols
+hvg_id <- getTopHVGs(dec, n = 2000)
+hvg_names <- rowData(spe_filtered)[hvg_id, "symbol"]
+
+# Plot mean variance plot
+dec$hvg <- rownames(dec) %in% hvg_id
+
+ggplot(dec, aes(x = mean, y = total)) +
+  geom_point(aes(color = hvg)) +
+  stat_function(fun = metadata(dec)$trend, color = "blue") +
+  theme_minimal() +
+  xlab("Mean (logexpr)") +
+  ylab("Variance (logexpr)")
+
+print(paste0("The top 20 HVGs: ", hvg_names[1:20]))
 ```
+
+Library size normalisation assumes that differences in total counts between spots are technical. In our data this is only partly justified, because total counts differed systematically between annotated regions and were highest in tumour spots, so part of the variation removed by normalisation may be biological. We kept this in mind when interpreting the clusters.
+
+The mean–variance relationship shows variance rising with mean expression for lowly and moderately expressed genes and flattening at a mean of about 2. Most selected genes are lowly to moderately expressed and lie above the trend, and a small number of highly expressed genes have particularly high variance. Several highly expressed genes (mean above 5) fall below the trend, indicating stable expression across spots. Few genes have a high mean, so the fitted trend is less well constrained there, with a visible dip at a mean of about 3 to 4, and the ranking of genes in that range should be treated with caution. HVGs capture variability between spots but do not use spatial position, so they are not necessarily spatially structured genes. This matters for the interpretation of the spatial clusters below.
+
+Inspection of the 20 highest ranked HVGs shows that they are not dominated by tumour epithelial genes. Eight are immunoglobulin or immunoglobulin associated genes (IGHA1, IGHG1–4, IGKC, IGLC1 and JCHAIN), which are expressed at very high levels by plasma cells. This suggests that a localised plasma cell rich immune infiltrate is a major source of spot-to-spot variability in this section. Because the IGHG genes are highly similar in sequence, we interpret them as a group and not individually. The list also contains stromal extracellular matrix genes (DCN, AEBP1), genes often associated with macrophages or lipid metabolism (APOE, APOC1, HMOX1, SPP1), and genes expressed in breast epithelium (KRT7, AZGP1, LTF). FGB, FGG and LBP encode plasma proteins normally produced in the liver, so their presence may reflect plasma leaking into the tissue, a possibility that we did not test. Overall, the most variable genes reflect immune and stromal components at least as much as the tumour compartment. These assignments are based on known gene function and were not validated in this dataset.
+
+### Dimentionality Reduction
 
 ```{r Dimensionality Reduction}
-spe_filtered <- runPca.se(spe_filtered,
-                          features = hvg_id,
-                          number = 50)
-
-plotDimRed(spe_filtered, plot_type = "PCA")
-plotDimRed(spe_filtered, plot_type = "PCA", annotate = "annotation")
-
+# Run PCA and UMAP
+spe_filtered <- runPca.se(spe_filtered, features = hvg_id)
 spe_filtered <- runUmap.se(spe_filtered)
 
-plotDimRed(spe_filtered, plot_type = "UMAP")
-plotDimRed(spe_filtered, plot_type = "UMAP", annotate = "annotation")
+# Scree Plot for PCA 
+exp_var   <- spe_filtered@metadata$PCA$variance.explained
+total_var <- spe_filtered@metadata$PCA$total.variance
+pct_var   <- if (sum(exp_var) <= 1.00) {
+  exp_var * 100
+} else if (sum(exp_var) > 100) {
+  (exp_var / total_var) * 100
+} else {
+  exp_var
+}
 
+scree_df <- data.frame(
+  PC = factor(paste0("PC_", seq_along(pct_var)),
+              levels = paste0("PC_", seq_along(pct_var))),
+  Variance = pct_var
+)
+
+ggplot(scree_df[1:10,], aes(x = PC, y = Variance)) +
+  geom_point() +
+  theme_classic()
+
+
+p1 <- plotDimRed(spe_filtered, plot_type = "PCA", annotate = "annotation") +
+  theme(legend.position = "None") +
+  ggtitle("PCA")
+p2 <- plotDimRed(spe_filtered, plot_type = "UMAP", annotate = "annotation") +
+  ggtitle("UMAP")
+p1 + p2
 ```
 
+The first two principal components separated the annotated regions only partly. PC1 ordered spots from stroma (negative values) through CAF to tumour (positive values), with CAF spots in an intermediate position, while PC2 separated blood-vessel spots, which had high PC2 values, from the rest. Necrotic spots were scattered near the centre of the plot and did not form a distinct group, which may reflect that necrosis is defined by tissue state rather than by a specific expression programme. The UMAP showed an elongated continuum running from stroma through CAF to tumour, not discrete islands, with blood-vessel spots forming a compact group at one end and a few small groups of tumour spots lying apart from the main trajectory. The continuum may reflect real gradients between tissue compartments, but also the mixing of cell types within each Visium spot, and the two cannot be distinguished with these data. Because UMAP does not preserve global distances, the distances between these groups should not be interpreted quantitatively.
+
+### Clustering
+
 ```{r Clustering}
+# Perform BayesSpace clustering
 spe_bayes <- spatialPreprocess(spe_filtered, skip.PCA = TRUE)
-spe_bayes <- spatialCluster(spe_bayes, q = 10, d = 50, nrep = 1000, burn.in = 100)
+spe_bayes <- spatialCluster(spe_bayes, q = 10, d = 5, nrep = 50000, burn.in = 1000)
 table(spe_bayes$spatial.cluster)
 spe_filtered$BayesSpace <- factor(spe_bayes$spatial.cluster)
 ```
 ```{r Clustering Plots}
-p1 <- plotCoords(spe_filtered, point_size = 5 , annotate = "annotation")
-p2 <- plotCoords(spe_filtered, point_size = 5 , annotate = "BayesSpace")
+p1 <- plotCoords(spe_filtered, point_size = 3 , annotate = "annotation")
+p2 <- plotCoords(spe_filtered, point_size = 3 , annotate = "BayesSpace")
 p1 + p2
 
-p1 <- plotDimRed(spe_filtered, plot_type = "UMAP", annotate = "annotation")
-p2 <- plotDimRed(spe_filtered, plot_type = "UMAP", annotate = "BayesSpace") + theme(legend.position = "None")
-p3 <- plotCoords(spe_filtered, point_size = 3 , annotate = "BayesSpace")
-p1 + p2 + p3
+table(spe_filtered$BayesSpace, spe_filtered$annotation)
 ```
 
-```{r Marker Genes}
-marker_genes <- scoreMarkers.se(spe_filtered, groups = spe_filtered$BayesSpace)
+BayesSpace produced spatially contiguous clusters, as expected from the spatial prior. Cluster 10 was almost purely blood vessel (17 of 18 spots), so the vascular region was captured by a single cluster. Stroma was divided mainly between clusters 2 (57 of 84 spots), 4 (34 of 45) and 6 (44 of 74), and CAF between clusters 8 (35 of 42) and 6 (27 of 74). Cluster 6 mixed stroma and CAF, which is plausible because CAFs are stromal cells and the annotation is coarse. The 109 tumour spots were concentrated in four clusters (1, 3, 5 and 9) that together contained 91 of them (83%). Clusters 3 and 5 were almost purely tumour (32 of 33 and 19 of 19 spots), cluster 1 was mostly tumour (24 of 32) with five necrotic and three blood vessel spots, and cluster 9 was mixed (16 tumour, 5 necrotic and 2 CAF spots out of 23). The remaining 18 tumour spots were spread over five stroma- or CAF-dominated clusters. Necrotic spots did not form their own cluster: 16 of the 26 fell into the stroma-dominated cluster 2 and 5 each into the tumour-dominated clusters 1 and 9. BayesSpace therefore subdivided the tumour compartment into four spatially distinct regions, whose biological meaning is examined using marker genes below. The adjusted Rand index between clusters and annotation was [value]. Because the pathologist annotation was made at an overview level, a disagreement between a cluster and the annotation is not necessarily an error of the clustering: clusters may resolve subregions or transitions that the broad labels do not capture.
+
+### Marker Genes
+
+```{r Marker Genes, warning=FALSE}
+markers <- scoreMarkers.se(spe_filtered, groups = spe_filtered$BayesSpace)
+marker_Id_per_cluster <- lapply(markers, function(x) {
+  return(rownames(x))
+})
+markers_per_cluster <- lapply(markers, function(x) {
+  return(rowData(spe_filtered)[rownames(x), "symbol"])
+})
+
+top_5_markers_per_cluster <- data.frame(
+  Cluster = names(markers_per_cluster),
+  Top_5 = sapply(markers_per_cluster, function(x) {paste(x[1:5], collapse = ", ")})
+)
+knitr::kable(top_5_markers_per_cluster, caption = "Table1. Top five markers per cluster.", row.names = FALSE, align = "l")
+```
+The top ranked markers gave most clusters a recognisable identity (Table 1). Clusters 2, 7 and 8 were dominated by extracellular matrix genes (DCN, COL1A1, COL1A2, COL3A1), and cluster 8 additionally expressed SFRP2 and ACTA2, consistent with cancer associated fibroblasts or myofibroblasts and with its CAF dominated annotation. Cluster 6 was marked exclusively by immunoglobulin genes (IGKC, JCHAIN, IGHG1–3), identifying a plasma-cell-rich region. Clusters 4 and 10 shared genes related to lysosomal and lipid metabolism (APOE, CTSB, FTL), a pattern often seen in macrophages, although we did not test cell type identity. Cluster 10 corresponded almost exclusively to the annotated blood vessel region, but its top markers were not endothelial genes, so its agreement with the annotation is spatial more than transcriptional. Among the tumour associated clusters, cluster 5 expressed luminal secretory genes (AZGP1, SCGB1D2, SCGB2A2, CD24), cluster 9 proliferation and lipid metabolism associated genes (PEG10, FADS2, MUCL1, TOP2A), and clusters 1 and 3 were marked by fibrinogen genes (FGG, FGB). Fibrinogen is normally produced by the liver, so its expression in tumour regions requires an explanation, which we consider below.
+
+```{r Marker Genes - Tumor Only, warning=FALSE}
+spe_tumor <- spe_filtered[, spe_filtered$BayesSpace %in% c("1", "3", "5", "9")]
+tumor_markers <- scoreMarkers.se(spe_tumor, groups = spe_tumor$BayesSpace)
+tumor_marker_Id_per_cluster <- lapply(tumor_markers, function(x) {
+  return(rownames(x))
+})
+tumor_markers_per_cluster <- lapply(tumor_markers, function(x) {
+  return(rowData(spe_tumor)[rownames(x), "symbol"])
+})
+tumor_top_markers_per_cluster <- data.frame(
+  Cluster = names(tumor_markers_per_cluster),
+  Top_8 = sapply(tumor_markers_per_cluster, function(x) {paste(x[1:8], collapse = ", ")})
+)
+knitr::kable(tumor_top_markers_per_cluster, caption = "Table2. Top eight markers per tumor cluster.", row.names = FALSE, align = "l")
 ```
 
-```{r Gene Enrichment}
-universe        <- rownames(rowData(spe_filtered))
-universe_entrez <- AnnotationDbi::mapIds(org.Hs.eg.db,
-                                         keys = universe,
-                                         column = "ENTREZID",
-                                         keytype = "ENSEMBL")
-universe_entrez <- unique(na.omit(as.character(universe_entrez)))
+Comparing the tumour clusters directly (Table 2) separated them into distinct programmes. Clusters 1 and 3 shared the fibrinogen genes FGG and FGB. Cluster 3 additionally expressed liver type plasma and acute phase proteins (LBP, AGT, ORM1) and the secretory gene LTF, whereas cluster 1 was distinguished by genes associated with antigen presentation and with myeloid or mesenchymal cells (CD74, VIM, CTSB, FTL), which may indicate a more mixed local composition. Cluster 5 was marked by luminal secretory genes (SCGB1D2, SCGB2A2, CRISP3), interferon stimulated genes (IFI27, ISG15) and immunoglobulin genes (IGLC1, IGHA1), which points to an inflammatory, immune infiltrated tumour region. Cluster 9 was marked by the proliferation associated gene TOP2A together with PEG10, FADS2, PPP1R1A, CRABP2 and ADAMTS1, consistent with a proliferative tumour region. The tumour compartment therefore contained at least three distinct expression programmes: a plasma protein rich one (clusters 1 and 3), a secretory, interferon associated one (cluster 5) and a proliferative one (cluster 9). Not all of these signals are necessarily tumour intrinsic. Fibrinogen and acute phase proteins are normally produced by the liver and may reflect plasma leaking into the tissue, and immunoglobulin transcripts derive from plasma cells, so the signals in clusters 1, 3 and 5 may reflect the microenvironment, or neighbouring cells within the same spots, and not the tumour cells themselves. The proliferation signal of cluster 9 is more likely tumour intrinsic. We did not test these alternatives. These attributions rely on known gene function and were not validated in this dataset.
 
-cluster_gene_ids <- lapply(c(1:10), function(x){
-  return(rownames(marker_genes[[x]]))
-})
+```{r Gene Enrichment, warning=FALSE, message=FALSE}
+enrichment_title_theme <- ggplot2::theme(
+plot.title = ggplot2::element_text(size = 10, hjust = 0.5, lineheight = 0.9),
+plot.margin = ggplot2::margin(t = 5.5, r = 10, b = 5.5, l = 5.5))
 
-cluster_gene_entrez <- lapply(cluster_gene_ids, function(x) {
-  return(AnnotationDbi::mapIds(org.Hs.eg.db,
-                        keys = x,
-                        column = "ENTREZID",
-                        keytype = "ENSEMBL",
-                        multiVals = "first"))
-})
+tumor_markers_entrez <- lapply(c(1:length(tumor_markers)), function(x){
+  gl <- tumor_markers[[x]]$cohens.d.mean
+  names(gl) <- AnnotationDbi::mapIds(org.Hs.eg.db,
+                                     keys = rownames(tumor_markers[[x]]),
+                                     column = "ENTREZID",
+                                     keytype = "ENSEMBL",
+                                     multiVals = "first")
+  gl <- gl[!is.na(names(gl))]
+  gl <- gl[!duplicated(names(gl))]
+  return(gl)})
 
-cluster_gsea_kegg <- lapply(cluster_gene_entrez, function(x) {
+# GSEA KEGG
+cluster_gsea_kegg <- lapply(tumor_markers_entrez, function(x){
   return(clusterProfiler::gseKEGG(geneList = x,
-                                 organism = "hsa",
-                                 pvalueCutoff = 0.05,
-                                 pAdjustMethod = "BH"))
-  
-})
+                         organism = "hsa",
+                         pvalueCutoff = 0.05,
+                         pAdjustMethod = "BH",
+                         eps = 0,
+                         seed = seed))})
+# GSEA Gene Ontology
+cluster_gsea_go <- lapply(tumor_markers_entrez, function(x){
+  clusterProfiler::gseGO(geneList = x,
+                         ont = "BP",
+                         OrgDb='org.Hs.eg.db',
+                         keyType = "ENTREZID",
+                         pvalueCutoff = 0.05,
+                         pAdjustMethod = "BH",
+                         eps = 0,
+                         seed = seed)})
 
+
+
+mk <- function(res, ttl) enrichplot::dotplot(res, showCategory = 4, split = ".sign") +
+  facet_grid(. ~ .sign) + ggtitle(ttl) +
+  theme(axis.text.y = element_text(size = 6), plot.title = element_text(size = 9))
+(mk(cluster_gsea_go[[1]], "Cluster 1") | mk(cluster_gsea_go[[2]], "Cluster 3")) /
+(mk(cluster_gsea_go[[3]], "Cluster 5") | mk(cluster_gsea_go[[4]], "Cluster 9"))
 ```
