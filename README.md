@@ -44,7 +44,7 @@ flowchart LR
  
 <p align="center">
   <img src="figures/Gene Enrichment-1.png" alt="GO enrichment of the four tumour clusters" width="48%">
-  <img src="figures/Gene ENrichment-2.png" alt="GO enrichment of the four tumour clusters" width="48%">
+  <img src="figures/Gene Enrichment-2.png" alt="GO enrichment of the four tumour clusters" width="48%">
   <img src="figures/Protein Network-1.png" alt="STRING networks of the top markers of tumour clusters 9 and 5" width="48%">
 </p>
  
