@@ -36,15 +36,16 @@ flowchart LR
 <!-- Replace the file names below with your exported figures (see "Figures" in the repository guide). -->
  
 <p align="center">
-  <img src="figures/annotation_overview.png" alt="Visium spots on the H&E image, coloured by pathologist annotation" width="48%">
-  <img src="figures/clusters_vs_annotation.png" alt="Pathologist annotation next to BayesSpace clusters in tissue coordinates" width="48%">
+  <img src="figures/Data Exploration-1.png" alt="Visium spots on the H&E image, coloured by pathologist annotation" width="48%">
+  <img src="figures/Clustering Plots-1.png" alt="Pathologist annotation next to BayesSpace clusters in tissue coordinates" width="48%">
 </p>
  
 *Left: pathologist annotation. Right: BayesSpace clusters (q = 10). Cluster 10 is almost purely blood vessel, and four clusters (1, 3, 5, 9) hold most tumour spots.*
  
 <p align="center">
-  <img src="figures/go_enrichment.png" alt="GO enrichment of the four tumour clusters" width="48%">
-  <img src="figures/string_networks.png" alt="STRING networks of the top markers of tumour clusters 9 and 5" width="48%">
+  <img src="figures/Gene Enrichment-1.png" alt="GO enrichment of the four tumour clusters" width="48%">
+  <img src="figures/Gene ENrichment-2.png" alt="GO enrichment of the four tumour clusters" width="48%">
+  <img src="figures/Protein Network-1.png" alt="STRING networks of the top markers of tumour clusters 9 and 5" width="48%">
 </p>
  
 *Left: GO terms activated or suppressed in each tumour cluster relative to the other three. Right: STRING networks of the top 50 markers of clusters 9 and 5.*
