@@ -99,7 +99,7 @@ All choices and their limits are described in the [report](report.pdf).
  
 ## Reproducing the analysis
  
-**Requirements:** R (4.x) with Bioconductor and a LaTeX installation for PDF output (for example `tinytex::install_tinytex()`).
+**Requirements:** R (4.6.2) with Bioconductor and a LaTeX installation for PDF output (for example `tinytex::install_tinytex()`).
  
 ```r
 install.packages(c("BiocManager", "rmarkdown", "knitr", "ggplot2", "patchwork", "igraph"))
@@ -111,14 +111,14 @@ BiocManager::install(c("SpatialExperiment", "BayesSpace", "scrapper", "scuttle",
 1. Get the data as described in [`data/README.md`](data/README.md) and place it at `data/Breast_ST3.RData`.
 2. Knit the report: `rmarkdown::render("report.Rmd")`.
  
-Notes: the BayesSpace step (50,000 iterations) takes a while [add your runtime], the first STRING and GO runs need an internet connection, and the global random seed is 42. The package versions we used are in `session_info.txt`.
+Notes: the BayesSpace step (50,000 iterations) takes a while, the first STRING and GO runs need an internet connection, and the global random seed is 42. The package versions we used are in `session_info.txt`.
  
 ## Authors
  
 | Name | Contribution |
 |---|---|
-| Cengiz [Surname] | [Edit to match reality: data exploration, QC, normalisation, dimensionality reduction, clustering, marker genes, enrichment analysis, report writing] |
-| [Colleague name] | [Edit to match reality: STRING network analysis, presentation] |
+| Cengiz Can Güner | data exploration, QC, normalisation, dimensionality reduction, clustering, marker genes, enrichment analysis, report writing |
+| Omid Asghari Azhiri | data exploration, QC, dimensionality reduction, STRING network analysis, report writing, presentation |
  
 ## Licence and data
  
@@ -131,4 +131,4 @@ Key references (full list in the report): Ståhl et al., 2016, *Science*; Zhao e
  
 ## Acknowledgements
  
-[Course name], University of Padova, and [professor's name] for the course material and the data subsets.
+Integrative Biology, University of Padova, and Prof. Enrica Calaura for the course material and the data subsets.
